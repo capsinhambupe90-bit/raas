@@ -7,6 +7,7 @@ export default function LancamentoMassa() {
   const { pacientes, procedimentos, profissionais, lancarAcaoMassa } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [salvando, setSalvando] = useState(false);
   
   const [massaConfig, setMassaConfig] = useState({
     mes: '2026-08',
@@ -50,7 +51,7 @@ export default function LancamentoMassa() {
     return dateStr;
   };
 
-  const handleLancarMassa = (e) => {
+  const handleLancarMassa = async (e) => {
     e.preventDefault();
     if (selectedIds.length === 0) {
       alert("Por favor, selecione pelo menos um paciente na lista à esquerda.");
@@ -76,8 +77,20 @@ export default function LancamentoMassa() {
       local: massaConfig.local
     };
 
-    lancarAcaoMassa(selectedIds, massaConfig.mes, novaAcao);
-    alert(`Sucesso! ${selectedIds.length} ação(ões) lançadas nas fichas de ${massaConfig.mes}!`);
+    setSalvando(true);
+    try {
+      const erros = await lancarAcaoMassa(selectedIds, massaConfig.mes, novaAcao);
+      const sucessos = selectedIds.length - (erros?.length || 0);
+
+      if (!erros || erros.length === 0) {
+        alert(`✅ Sucesso! ${sucessos} ação(ões) lançadas nas fichas de ${massaConfig.mes}!`);
+      } else {
+        const listaErros = erros.map(e => `• Paciente ID ${e.pacienteId}: ${e.mensagem}`).join('\n');
+        alert(`⚠️ ${sucessos} de ${selectedIds.length} lançamentos concluídos.\n\nErros:\n${listaErros}`);
+      }
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -202,8 +215,14 @@ export default function LancamentoMassa() {
             </div>
 
             <div style={{ marginTop: '1.5rem' }}>
-              <button type="submit" className="btn btn-primary w-full" style={{ fontSize: '1rem', padding: '0.875rem' }}>
-                <CheckSquare size={20} /> Lançar para Selecionados
+              <button
+                type="submit"
+                className="btn btn-primary w-full"
+                style={{ fontSize: '1rem', padding: '0.875rem', opacity: salvando ? 0.7 : 1, cursor: salvando ? 'not-allowed' : 'pointer' }}
+                disabled={salvando}
+              >
+                <CheckSquare size={20} />
+                {salvando ? `Salvando... aguarde` : 'Lançar para Selecionados'}
               </button>
             </div>
           </form>

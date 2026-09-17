@@ -230,88 +230,88 @@ export function AppProvider({ children }) {
 
   // --- FICHAS E AÇÕES ---
   const lancarAcaoIndividual = async (pacienteId, mes, acao) => {
-    try {
-      const pId = Number(pacienteId);
-      
-      // 1. Localiza ou cria a ficha mensal para o paciente no mês
-      let fichaId = null;
-      const fichaExistente = fichas.find(f => Number(f.paciente_id) === pId && f.mes_atendimento === mes);
+    const pId = Number(pacienteId);
 
-      if (fichaExistente) {
-        fichaId = fichaExistente.id;
-      } else {
-        const { data: novaFichaData, error: errFicha } = await supabase
-          .from('fichas_mensais')
-          .insert([{ paciente_id: pId, mes_atendimento: mes }])
-          .select();
+    // 1. Upsert da ficha mensal: cria se não existir, retorna a existente se já houver.
+    //    Usar upsert em vez de insert+find evita race condition no lançamento em massa,
+    //    onde o estado React (fichas) ainda não foi atualizado entre iterações do loop.
+    const { data: fichaData, error: errFicha } = await supabase
+      .from('fichas_mensais')
+      .upsert(
+        { paciente_id: pId, mes_atendimento: mes },
+        { onConflict: 'paciente_id,mes_atendimento', ignoreDuplicates: false }
+      )
+      .select()
+      .single();
 
-        if (errFicha) {
-          alert('Erro ao criar ficha mensal no Supabase: ' + errFicha.message);
-          return;
-        }
-        fichaId = novaFichaData[0].id;
-      }
-
-      // 2. Insere a ação realizada vinculada à ficha
-      const { data: acaoSalva, error: errAcao } = await supabase
-        .from('acoes_realizadas')
-        .insert([{
-          ficha_id: fichaId,
-          codigo: acao.codigo,
-          quantidade: parseInt(acao.quantidade, 10) || 1,
-          data: acao.data,
-          cbo: acao.cbo,
-          cns: acao.cns,
-          local: acao.local || 'CAPS',
-          profissional_id: acao.profissional_id ? Number(acao.profissional_id) : null
-        }])
-        .select();
-
-      if (errAcao) {
-        alert('Erro ao gravar ação realizada no Supabase: ' + errAcao.message);
-        return;
-      }
-
-      const novaAcaoObj = {
-        id: acaoSalva[0].id,
-        codigo: acaoSalva[0].codigo,
-        quantidade: acaoSalva[0].quantidade,
-        data: acaoSalva[0].data,
-        cbo: acaoSalva[0].cbo,
-        cns: acaoSalva[0].cns,
-        local: acaoSalva[0].local,
-        profissional_id: acaoSalva[0].profissional_id
-      };
-
-      setFichas(prevFichas => {
-        const exists = prevFichas.find(f => Number(f.id) === Number(fichaId));
-        if (exists) {
-          return prevFichas.map(f => Number(f.id) === Number(fichaId)
-            ? { ...f, acoes: sortAcoesByData([...f.acoes, novaAcaoObj]) }
-            : f
-          );
-        } else {
-          return [...prevFichas, {
-            id: fichaId,
-            paciente_id: pId,
-            mes_atendimento: mes,
-            acoes: [novaAcaoObj]
-          }];
-        }
-      });
-    } catch (err) {
-      console.error('Erro ao lançar ação individual:', err);
+    if (errFicha) {
+      console.error('Erro ao criar/localizar ficha mensal:', errFicha);
+      throw new Error('Erro ao criar ficha mensal: ' + errFicha.message);
     }
+
+    const fichaId = fichaData.id;
+
+    // 2. Insere a ação realizada vinculada à ficha
+    const { data: acaoSalva, error: errAcao } = await supabase
+      .from('acoes_realizadas')
+      .insert([{
+        ficha_id: fichaId,
+        codigo: acao.codigo,
+        quantidade: parseInt(acao.quantidade, 10) || 1,
+        data: acao.data,
+        cbo: acao.cbo,
+        cns: acao.cns,
+        local: acao.local || 'CAPS',
+        profissional_id: acao.profissional_id ? Number(acao.profissional_id) : null
+      }])
+      .select();
+
+    if (errAcao) {
+      console.error('Erro ao gravar ação realizada:', errAcao);
+      throw new Error('Erro ao gravar ação realizada: ' + errAcao.message);
+    }
+
+    const novaAcaoObj = {
+      id: acaoSalva[0].id,
+      codigo: acaoSalva[0].codigo,
+      quantidade: acaoSalva[0].quantidade,
+      data: acaoSalva[0].data,
+      cbo: acaoSalva[0].cbo,
+      cns: acaoSalva[0].cns,
+      local: acaoSalva[0].local,
+      profissional_id: acaoSalva[0].profissional_id
+    };
+
+    setFichas(prevFichas => {
+      const exists = prevFichas.find(f => Number(f.id) === Number(fichaId));
+      if (exists) {
+        return prevFichas.map(f => Number(f.id) === Number(fichaId)
+          ? { ...f, acoes: sortAcoesByData([...f.acoes, novaAcaoObj]) }
+          : f
+        );
+      } else {
+        return [...prevFichas, {
+          id: fichaId,
+          paciente_id: pId,
+          mes_atendimento: mes,
+          acoes: [novaAcaoObj]
+        }];
+      }
+    });
   };
 
   const lancarAcaoMassa = async (pacientesIds, mes, acao) => {
-    try {
-      for (const idRaw of pacientesIds) {
+    const erros = [];
+    for (const idRaw of pacientesIds) {
+      try {
         await lancarAcaoIndividual(idRaw, mes, acao);
+      } catch (err) {
+        console.error(`Erro ao lançar ação para paciente ${idRaw}:`, err);
+        erros.push({ pacienteId: idRaw, mensagem: err.message });
       }
-    } catch (err) {
-      console.error('Erro no lançamento em massa:', err);
     }
+    // Retorna lista de erros para que a UI possa informar o usuário
+    return erros;
   };
 
   const deleteFicha = async (fichaId) => {
