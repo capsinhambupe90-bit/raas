@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../supabase';
-import { sortAcoesByData } from '../utils/dates';
+import { sortAcoesByData, getMesAtual, getMesFromData } from '../utils/dates';
 
 const AppContext = createContext();
 
@@ -232,13 +232,15 @@ export function AppProvider({ children }) {
   const lancarAcaoIndividual = async (pacienteId, mes, acao) => {
     const pId = Number(pacienteId);
 
+    // Determina o mês de referência automaticamente pela data de realização da ação
+    const mesReal = (acao && acao.data) ? getMesFromData(acao.data) : (mes || getMesAtual());
+
     // 1. Upsert da ficha mensal: cria se não existir, retorna a existente se já houver.
-    //    Usar upsert em vez de insert+find evita race condition no lançamento em massa,
-    //    onde o estado React (fichas) ainda não foi atualizado entre iterações do loop.
+    //    Garante que a ação será vinculada à ficha do mês exato da data do procedimento.
     const { data: fichaData, error: errFicha } = await supabase
       .from('fichas_mensais')
       .upsert(
-        { paciente_id: pId, mes_atendimento: mes },
+        { paciente_id: pId, mes_atendimento: mesReal },
         { onConflict: 'paciente_id,mes_atendimento', ignoreDuplicates: false }
       )
       .select()
@@ -251,7 +253,7 @@ export function AppProvider({ children }) {
 
     const fichaId = fichaData.id;
 
-    // 2. Insere a ação realizada vinculada à ficha
+    // 2. Insere a ação realizada vinculada à ficha correspondente
     const { data: acaoSalva, error: errAcao } = await supabase
       .from('acoes_realizadas')
       .insert([{
@@ -293,18 +295,21 @@ export function AppProvider({ children }) {
         return [...prevFichas, {
           id: fichaId,
           paciente_id: pId,
-          mes_atendimento: mes,
+          mes_atendimento: mesReal,
           acoes: [novaAcaoObj]
         }];
       }
     });
+
+    return { fichaId, mes: mesReal };
   };
 
   const lancarAcaoMassa = async (pacientesIds, mes, acao) => {
     const erros = [];
+    const mesReal = (acao && acao.data) ? getMesFromData(acao.data) : (mes || getMesAtual());
     for (const idRaw of pacientesIds) {
       try {
-        await lancarAcaoIndividual(idRaw, mes, acao);
+        await lancarAcaoIndividual(idRaw, mesReal, acao);
       } catch (err) {
         console.error(`Erro ao lançar ação para paciente ${idRaw}:`, err);
         erros.push({ pacienteId: idRaw, mensagem: err.message });
@@ -353,7 +358,34 @@ export function AppProvider({ children }) {
   const updateAcao = async (fichaId, acaoId, novaAcaoData) => {
     try {
       const aId = Number(acaoId);
+      const fId = Number(fichaId);
+      const mesNovo = novaAcaoData.data ? getMesFromData(novaAcaoData.data) : null;
+      const fichaOrigem = fichas.find(f => Number(f.id) === fId);
+
+      let destinoFichaId = fId;
+      let mudouDeFicha = false;
+
+      // Se a data alterada pertencer a outro mês, move para a ficha mensal correspondente
+      if (fichaOrigem && mesNovo && fichaOrigem.mes_atendimento !== mesNovo) {
+        const { data: fichaDestino, error: errFicha } = await supabase
+          .from('fichas_mensais')
+          .upsert(
+            { paciente_id: Number(fichaOrigem.paciente_id), mes_atendimento: mesNovo },
+            { onConflict: 'paciente_id,mes_atendimento', ignoreDuplicates: false }
+          )
+          .select()
+          .single();
+
+        if (errFicha) {
+          alert('Erro ao vincular ficha do novo mês: ' + errFicha.message);
+          return;
+        }
+        destinoFichaId = fichaDestino.id;
+        mudouDeFicha = true;
+      }
+
       const payload = {
+        ficha_id: destinoFichaId,
         codigo: novaAcaoData.codigo,
         quantidade: parseInt(novaAcaoData.quantidade, 10) || 1,
         data: novaAcaoData.data,
@@ -375,18 +407,93 @@ export function AppProvider({ children }) {
       }
 
       if (data && data[0]) {
-        setFichas(prev => prev.map(f => {
-          if (Number(f.id) === Number(fichaId)) {
-            return {
-              ...f,
-              acoes: sortAcoesByData(f.acoes.map(a => Number(a.id) === aId ? { ...a, ...data[0] } : a))
-            };
-          }
-          return f;
-        }));
+        if (!mudouDeFicha) {
+          setFichas(prev => prev.map(f => {
+            if (Number(f.id) === fId) {
+              return {
+                ...f,
+                acoes: sortAcoesByData(f.acoes.map(a => Number(a.id) === aId ? { ...a, ...data[0] } : a))
+              };
+            }
+            return f;
+          }));
+        } else {
+          await carregarDados();
+        }
       }
     } catch (err) {
       console.error('Erro ao atualizar ação:', err);
+    }
+  };
+
+  // Corrige ações já lançadas cujas datas pertençam a um mês diferente da ficha mensal associada
+  const corrigirMesesAcoes = async () => {
+    try {
+      setLoading(true);
+      const [fichasRes, acoesRes] = await Promise.all([
+        supabase.from('fichas_mensais').select('*'),
+        supabase.from('acoes_realizadas').select('*')
+      ]);
+
+      if (fichasRes.error || acoesRes.error) {
+        throw new Error((fichasRes.error || acoesRes.error)?.message || 'Erro ao consultar Supabase');
+      }
+
+      const mapaFichas = new Map((fichasRes.data || []).map(f => [Number(f.id), f]));
+      let acoesCorrigidas = 0;
+
+      for (const acao of (acoesRes.data || [])) {
+        const fichaAtual = mapaFichas.get(Number(acao.ficha_id));
+        if (!fichaAtual) continue;
+
+        const mesCorreto = getMesFromData(acao.data || acao.data_realizacao);
+        if (mesCorreto && fichaAtual.mes_atendimento !== mesCorreto) {
+          // 1. Localiza ou cria a ficha mensal correta do paciente para o mês da data
+          const { data: fichaDestino, error: errFicha } = await supabase
+            .from('fichas_mensais')
+            .upsert(
+              { paciente_id: Number(fichaAtual.paciente_id), mes_atendimento: mesCorreto },
+              { onConflict: 'paciente_id,mes_atendimento', ignoreDuplicates: false }
+            )
+            .select()
+            .single();
+
+          if (errFicha) {
+            console.error('Erro ao criar/localizar ficha de destino:', errFicha);
+            continue;
+          }
+
+          // 2. Transfere a ação para a ficha do mês correspondente
+          const { error: errUpdateAcao } = await supabase
+            .from('acoes_realizadas')
+            .update({ ficha_id: fichaDestino.id })
+            .eq('id', acao.id);
+
+          if (!errUpdateAcao) {
+            acoesCorrigidas++;
+            mapaFichas.set(Number(fichaDestino.id), fichaDestino);
+          }
+        }
+      }
+
+      // Remove fichas vazias que possam ter sobrado caso todas as ações tenham sido migradas
+      const { data: acoesApos } = await supabase.from('acoes_realizadas').select('ficha_id');
+      const fichasOcupadas = new Set((acoesApos || []).map(a => Number(a.ficha_id)));
+      const fichasVazias = (fichasRes.data || [])
+        .filter(f => !fichasOcupadas.has(Number(f.id)))
+        .map(f => f.id);
+
+      if (fichasVazias.length > 0) {
+        await supabase.from('fichas_mensais').delete().in('id', fichasVazias);
+      }
+
+      await carregarDados();
+      return { sucesso: true, corrigidas: acoesCorrigidas };
+    } catch (err) {
+      console.error('Erro ao corrigir meses de ações:', err);
+      return { sucesso: false, erro: err.message };
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -538,6 +645,7 @@ export function AppProvider({ children }) {
       deleteFicha,
       deleteAcao,
       updateAcao,
+      corrigirMesesAcoes,
       unirPacientes
     }}>
       {children}

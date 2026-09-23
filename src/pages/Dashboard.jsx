@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Calendar } from 'lucide-react';
+import { getMesAtual } from '../utils/dates';
 
 export default function Dashboard() {
   const { pacientes, profissionais, fichas } = useApp();
-  const [mesFiltro, setMesFiltro] = useState('2026-08');
+  const [mesFiltro, setMesFiltro] = useState(getMesAtual());
 
   const fichasDoMes = fichas.filter(f => f.mes_atendimento === mesFiltro);
   

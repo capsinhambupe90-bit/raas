@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Search, Plus, Printer, List, FilePlus, Trash2, Edit, X } from 'lucide-react';
+import { Search, Plus, Printer, List, FilePlus, Trash2, Edit, X, RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { matchesSearch } from '../utils/text';
+import { getMesAtual, getDataAtualIso, getMesFromData } from '../utils/dates';
 import FichaPrintView from '../components/FichaPrintView';
 
 export default function FichaRAAS() {
@@ -13,10 +14,12 @@ export default function FichaRAAS() {
     lancarAcaoIndividual,
     deleteFicha,
     deleteAcao,
-    updateAcao 
+    updateAcao,
+    corrigirMesesAcoes
   } = useApp();
   
-  const [mesSelecionado, setMesSelecionado] = useState('2026-08');
+  const [mesSelecionado, setMesSelecionado] = useState(getMesAtual());
+  const [corrigindo, setCorrigindo] = useState(false);
   const [activeTab, setActiveTab] = useState('lista'); // 'lista' | 'edicao'
   const [isPrintMode, setIsPrintMode] = useState(false);
 
@@ -33,7 +36,7 @@ export default function FichaRAAS() {
   const [novaAcao, setNovaAcao] = useState({ 
     codigo: '', 
     quantidade: '1', 
-    data: '', 
+    data: getDataAtualIso(), 
     profissional_id: '', 
     local: 'CAPS' 
   });
@@ -117,7 +120,7 @@ export default function FichaRAAS() {
     return dateStr;
   };
 
-  const handleAdicionarAcao = (e) => {
+  const handleAdicionarAcao = async (e) => {
     e.preventDefault();
     if (!pacienteSelecionado) return;
 
@@ -127,17 +130,53 @@ export default function FichaRAAS() {
       return;
     }
 
+    const dataFormatada = formatDateToBR(novaAcao.data);
+    const mesDaAcao = getMesFromData(novaAcao.data);
+
     const acaoObj = {
       codigo: novaAcao.codigo,
       quantidade: novaAcao.quantidade,
-      data: formatDateToBR(novaAcao.data),
+      data: dataFormatada,
       cbo: prof.cbo,
       cns: prof.cns,
       local: novaAcao.local
     };
 
-    lancarAcaoIndividual(pacienteSelecionado.id, mesSelecionado, acaoObj);
-    setNovaAcao({ codigo: '', quantidade: '1', data: '', profissional_id: '', local: 'CAPS' });
+    await lancarAcaoIndividual(pacienteSelecionado.id, mesDaAcao, acaoObj);
+    
+    // Se a ação for lançada para um mês diferente do atualmente visualizado,
+    // atualiza o mês selecionado para exibir a nova ação imediatamente na tela
+    if (mesSelecionado !== mesDaAcao) {
+      setMesSelecionado(mesDaAcao);
+    }
+
+    setNovaAcao({ 
+      codigo: '', 
+      quantidade: '1', 
+      data: getDataAtualIso(), 
+      profissional_id: prof.id, 
+      local: 'CAPS' 
+    });
+  };
+
+  const handleCorrigirMeses = async () => {
+    if (window.confirm("Deseja verificar e organizar automaticamente todos os procedimentos para que fiquem no mês de referência correspondente à sua data real de realização?")) {
+      setCorrigindo(true);
+      try {
+        const res = await corrigirMesesAcoes();
+        if (res.sucesso) {
+          if (res.corrigidas > 0) {
+            alert(`✅ Sucesso! ${res.corrigidas} procedimento(s) foram movidos para suas fichas mensais corretas.`);
+          } else {
+            alert("✅ Tudo correto! Todos os procedimentos já correspondem aos seus meses de referência.");
+          }
+        } else {
+          alert("Ocorreu um erro ao verificar: " + res.erro);
+        }
+      } finally {
+        setCorrigindo(false);
+      }
+    }
   };
 
   const handleDeleteAcao = (acaoId) => {
@@ -261,19 +300,33 @@ export default function FichaRAAS() {
           <p style={{ color: 'var(--text-muted)' }}>Gerencie a produção por mês, lance novos procedimentos ou imprima as fichas em lote.</p>
         </div>
         
-        {/* Seletor do Mês no Cabeçalho */}
-        <div className="flex items-center gap-4 bg-white p-3 card" style={{ padding: '0.5rem 1rem' }}>
-          <span className="form-label" style={{ margin: 0, fontWeight: 600 }}>Mês de Produção:</span>
-          <input 
-            type="month" 
-            className="form-control" 
-            value={mesSelecionado} 
-            onChange={e => {
-              setMesSelecionado(e.target.value);
-              setSelectedFichaIds([]);
-            }} 
-            style={{ width: 'auto', fontWeight: 600, color: 'var(--primary-color)' }}
-          />
+        {/* Seletor do Mês e Ações no Cabeçalho */}
+        <div className="flex items-center gap-3">
+          <button 
+            type="button"
+            className="btn btn-outline" 
+            onClick={handleCorrigirMeses}
+            disabled={corrigindo}
+            title="Verifica se há procedimentos com data diferente do mês da ficha e move automaticamente sem perda de dados"
+            style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }}
+          >
+            <RefreshCw size={16} style={{ animation: corrigindo ? 'spin 1s linear infinite' : 'none' }} />
+            {corrigindo ? 'Organizando...' : 'Auto-Organizar Meses'}
+          </button>
+
+          <div className="flex items-center gap-3 bg-white p-3 card" style={{ padding: '0.5rem 1rem' }}>
+            <span className="form-label" style={{ margin: 0, fontWeight: 600 }}>Mês de Produção:</span>
+            <input 
+              type="month" 
+              className="form-control" 
+              value={mesSelecionado} 
+              onChange={e => {
+                setMesSelecionado(e.target.value);
+                setSelectedFichaIds([]);
+              }} 
+              style={{ width: 'auto', fontWeight: 600, color: 'var(--primary-color)' }}
+            />
+          </div>
         </div>
       </div>
 

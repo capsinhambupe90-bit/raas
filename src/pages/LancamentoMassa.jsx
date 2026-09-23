@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Search, CheckSquare } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { matchesSearch } from '../utils/text';
+import { getMesAtual, getDataAtualIso, getMesFromData } from '../utils/dates';
 
 export default function LancamentoMassa() {
   const { pacientes, procedimentos, profissionais, lancarAcaoMassa } = useApp();
@@ -10,9 +11,9 @@ export default function LancamentoMassa() {
   const [salvando, setSalvando] = useState(false);
   
   const [massaConfig, setMassaConfig] = useState({
-    mes: '2026-08',
+    mes: getMesAtual(),
     procedimento_codigo: procedimentos[0]?.codigo || '',
-    data: '2026-08-03',
+    data: getDataAtualIso(),
     quantidade: '1',
     profissional_id: profissionais[0]?.id || '',
     local: 'CAPS'
@@ -79,11 +80,12 @@ export default function LancamentoMassa() {
 
     setSalvando(true);
     try {
-      const erros = await lancarAcaoMassa(selectedIds, massaConfig.mes, novaAcao);
+      const mesAlvo = getMesFromData(massaConfig.data) || massaConfig.mes;
+      const erros = await lancarAcaoMassa(selectedIds, mesAlvo, novaAcao);
       const sucessos = selectedIds.length - (erros?.length || 0);
 
       if (!erros || erros.length === 0) {
-        alert(`✅ Sucesso! ${sucessos} ação(ões) lançadas nas fichas de ${massaConfig.mes}!`);
+        alert(`✅ Sucesso! ${sucessos} ação(ões) lançadas nas fichas de ${mesAlvo}!`);
       } else {
         const listaErros = erros.map(e => `• Paciente ID ${e.pacienteId}: ${e.mensagem}`).join('\n');
         alert(`⚠️ ${sucessos} de ${selectedIds.length} lançamentos concluídos.\n\nErros:\n${listaErros}`);
@@ -186,7 +188,20 @@ export default function LancamentoMassa() {
 
             <div className="form-group">
               <label className="form-label">Data de Realização</label>
-              <input type="date" className="form-control" value={massaConfig.data} onChange={e => setMassaConfig({...massaConfig, data: e.target.value})} required />
+              <input 
+                type="date" 
+                className="form-control" 
+                value={massaConfig.data} 
+                onChange={e => {
+                  const val = e.target.value;
+                  setMassaConfig(prev => ({
+                    ...prev,
+                    data: val,
+                    mes: getMesFromData(val) || prev.mes
+                  }));
+                }} 
+                required 
+              />
             </div>
 
             <div className="form-group">
