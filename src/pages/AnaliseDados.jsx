@@ -588,53 +588,136 @@ export default function AnaliseDados() {
 
       {/* ABA 2: AGRUPADO POR PROFISSIONAL */}
       {viewTab === 'profissional' && (
-        <div className="flex flex-col gap-4">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           {agrupadoPorProfissional.map((prof, idx) => (
-            <div key={idx} className="card" style={{ padding: '1.25rem' }}>
-              <div className="flex justify-between items-center mb-3" style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--primary-color)' }}>
-                    {prof.nome}
-                  </h3>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    CBO: <strong>{prof.cbo}</strong> | CNS: <strong>{prof.cns}</strong>
+            <div key={idx} className="card" style={{ padding: '1.5rem' }}>
+              {/* Cabeçalho do Profissional */}
+              <div className="flex justify-between items-center" style={{ borderBottom: '2px solid var(--border-color)', paddingBottom: '1rem', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                  <div style={{ 
+                    width: '44px', 
+                    height: '44px', 
+                    borderRadius: '10px', 
+                    backgroundColor: '#e0f2fe', 
+                    color: '#0284c7', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    fontSize: '1.1rem'
+                  }}>
+                    {prof.nome.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
+                      {prof.nome}
+                    </h3>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                      <span>CBO: <strong style={{ color: 'var(--text-main)' }}>{prof.cbo}</strong></span>
+                      <span>CNS: <strong style={{ color: 'var(--text-main)' }}>{prof.cns}</strong></span>
+                      <span>Procedimentos distintos: <strong style={{ color: 'var(--text-main)' }}>{prof.itens.length}</strong></span>
+                    </div>
                   </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Total de Atendimentos:</span>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#10b981' }}>
+
+                <div style={{ 
+                  backgroundColor: '#f0fdf4', 
+                  border: '1px solid #bbf7d0', 
+                  borderRadius: '10px', 
+                  padding: '0.5rem 1.25rem',
+                  textAlign: 'right'
+                }}>
+                  <span style={{ fontSize: '0.75rem', color: '#166534', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    Total de Atendimentos
+                  </span>
+                  <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#15803d', lineHeight: 1.1 }}>
                     {prof.quantidadeTotal.toLocaleString('pt-BR')}
                   </div>
                 </div>
               </div>
 
-              <div className="table-wrapper">
-                <table className="table" style={{ fontSize: '0.85rem' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ width: '100px' }}>Mês</th>
-                      <th style={{ width: '130px' }}>Código</th>
-                      <th>Procedimento Realizado</th>
-                      <th style={{ width: '130px', textAlign: 'right' }}>Qtd. Atendimentos</th>
-                      <th style={{ width: '100px', textAlign: 'right' }}>Lançamentos</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {prof.itens.map((item, subIdx) => (
-                      <tr key={subIdx}>
-                        <td style={{ fontWeight: 600 }}>{formatMesExibicao(item.mes)}</td>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{item.procedimentoCodigo}</td>
-                        <td>{item.procedimentoDescricao}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--primary-color)' }}>
-                          {item.quantidadeTotal.toLocaleString('pt-BR')}
-                        </td>
-                        <td style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
-                          {item.totalLancamentos}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Fichas de Procedimentos do Profissional - Dispostas verticalmente uma abaixo da outra */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {prof.itens.map((item, subIdx) => {
+                  const perc = prof.quantidadeTotal > 0 
+                    ? ((item.quantidadeTotal / prof.quantidadeTotal) * 100).toFixed(0) 
+                    : 0;
+
+                  return (
+                    <div 
+                      key={subIdx} 
+                      style={{
+                        backgroundColor: '#ffffff',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: '10px',
+                        padding: '1rem 1.25rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '1.25rem',
+                        flexWrap: 'wrap',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                        transition: 'border-color 0.2s ease'
+                      }}
+                    >
+                      {/* Lado esquerdo: Código e Procedimento */}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', flex: 1, minWidth: '300px' }}>
+                        <span style={{
+                          fontFamily: 'monospace',
+                          fontWeight: 800,
+                          fontSize: '0.95rem',
+                          backgroundColor: '#0284c7',
+                          color: '#ffffff',
+                          padding: '0.35rem 0.65rem',
+                          borderRadius: '6px',
+                          whiteSpace: 'nowrap',
+                          marginTop: '0.1rem'
+                        }}>
+                          {item.procedimentoCodigo}
+                        </span>
+
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontWeight: 600, fontSize: '0.98rem', color: 'var(--text-main)', lineHeight: 1.35 }}>
+                            {item.procedimentoDescricao}
+                          </div>
+                          
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.4rem', fontSize: '0.825rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+                            <span style={{ backgroundColor: '#f1f5f9', padding: '0.15rem 0.5rem', borderRadius: '4px', fontWeight: 600, color: '#334155' }}>
+                              Mês: {formatMesExibicao(item.mes)}
+                            </span>
+                            <span>•</span>
+                            <span>{item.totalLancamentos} lançamento(s)</span>
+                            <span>•</span>
+                            <span style={{ color: '#0369a1', fontWeight: 600 }}>{perc}% da produção do profissional</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Lado direito: Quantidade em Destaque */}
+                      <div style={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: '1.5rem',
+                        backgroundColor: '#f8fafc',
+                        padding: '0.5rem 1rem',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        textAlign: 'right',
+                        minWidth: '160px',
+                        justifyContent: 'flex-end'
+                      }}>
+                        <div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+                            Quantidade
+                          </div>
+                          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--primary-color)', lineHeight: 1.1 }}>
+                            {item.quantidadeTotal.toLocaleString('pt-BR')}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -649,63 +732,112 @@ export default function AnaliseDados() {
 
       {/* ABA 3: AGRUPADO POR PROCEDIMENTO */}
       {viewTab === 'procedimento' && (
-        <div className="flex flex-col gap-4">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           {agrupadoPorProcedimento.map((proc, idx) => (
-            <div key={idx} className="card" style={{ padding: '1.25rem' }}>
-              <div className="flex justify-between items-center mb-3" style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span style={{ 
-                      fontFamily: 'monospace', 
-                      fontSize: '1rem', 
-                      fontWeight: 800, 
-                      backgroundColor: '#e0f2fe', 
-                      color: '#0369a1', 
-                      padding: '0.2rem 0.6rem', 
-                      borderRadius: '6px' 
-                    }}>
-                      {proc.codigo}
-                    </span>
-                    <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>
+            <div key={idx} className="card" style={{ padding: '1.5rem' }}>
+              {/* Cabeçalho do Procedimento */}
+              <div className="flex justify-between items-center" style={{ borderBottom: '2px solid var(--border-color)', paddingBottom: '1rem', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: '300px' }}>
+                  <span style={{ 
+                    fontFamily: 'monospace', 
+                    fontSize: '1.1rem', 
+                    fontWeight: 800, 
+                    backgroundColor: '#0284c7', 
+                    color: '#ffffff', 
+                    padding: '0.35rem 0.75rem', 
+                    borderRadius: '8px',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {proc.codigo}
+                  </span>
+                  <div>
+                    <h3 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
                       {proc.descricao}
                     </h3>
+                    <div style={{ fontSize: '0.825rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                      Executado por <strong>{proc.itens.length}</strong> profissional(is) no período
+                    </div>
                   </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Total do Procedimento:</span>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--primary-color)' }}>
+
+                <div style={{ 
+                  backgroundColor: '#f0f9ff', 
+                  border: '1px solid #bae6fd', 
+                  borderRadius: '10px', 
+                  padding: '0.5rem 1.25rem',
+                  textAlign: 'right'
+                }}>
+                  <span style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    Total de Atendimentos
+                  </span>
+                  <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--primary-color)', lineHeight: 1.1 }}>
                     {proc.quantidadeTotal.toLocaleString('pt-BR')}
                   </div>
                 </div>
               </div>
 
-              <div className="table-wrapper">
-                <table className="table" style={{ fontSize: '0.85rem' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ width: '100px' }}>Mês</th>
-                      <th>Profissional Executante</th>
-                      <th style={{ width: '130px' }}>CBO</th>
-                      <th style={{ width: '130px', textAlign: 'right' }}>Qtd. Atendimentos</th>
-                      <th style={{ width: '100px', textAlign: 'right' }}>Lançamentos</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {proc.itens.map((item, subIdx) => (
-                      <tr key={subIdx}>
-                        <td style={{ fontWeight: 600 }}>{formatMesExibicao(item.mes)}</td>
-                        <td style={{ fontWeight: 600 }}>{item.profissionalNome}</td>
-                        <td style={{ color: 'var(--text-muted)' }}>{item.profissionalCbo}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700, color: '#10b981' }}>
-                          {item.quantidadeTotal.toLocaleString('pt-BR')}
-                        </td>
-                        <td style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
-                          {item.totalLancamentos}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Fichas de Profissionais do Procedimento - Dispostas verticalmente uma abaixo da outra */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {proc.itens.map((item, subIdx) => {
+                  const perc = proc.quantidadeTotal > 0 
+                    ? ((item.quantidadeTotal / proc.quantidadeTotal) * 100).toFixed(0) 
+                    : 0;
+
+                  return (
+                    <div 
+                      key={subIdx} 
+                      style={{
+                        backgroundColor: '#ffffff',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: '10px',
+                        padding: '1rem 1.25rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '1.25rem',
+                        flexWrap: 'wrap',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: '280px' }}>
+                        <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-main)' }}>
+                          {item.profissionalNome}
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.3rem', fontSize: '0.825rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+                          <span style={{ backgroundColor: '#f1f5f9', padding: '0.15rem 0.5rem', borderRadius: '4px', fontWeight: 600, color: '#334155' }}>
+                            Mês: {formatMesExibicao(item.mes)}
+                          </span>
+                          <span>CBO: <strong>{item.profissionalCbo}</strong></span>
+                          <span>CNS: <strong>{item.profissionalCns}</strong></span>
+                          <span>•</span>
+                          <span style={{ color: '#16a34a', fontWeight: 600 }}>{perc}% da demanda deste código</span>
+                        </div>
+                      </div>
+
+                      <div style={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: '1.5rem',
+                        backgroundColor: '#f8fafc',
+                        padding: '0.5rem 1rem',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        textAlign: 'right',
+                        minWidth: '160px',
+                        justifyContent: 'flex-end'
+                      }}>
+                        <div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+                            Quantidade
+                          </div>
+                          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#10b981', lineHeight: 1.1 }}>
+                            {item.quantidadeTotal.toLocaleString('pt-BR')}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
