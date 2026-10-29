@@ -256,8 +256,8 @@ export default function FichaRAAS() {
     activeTab === 'edicao' && pacienteSelecionado ? [
       { paciente: pacienteSelecionado, acoes: acoesAtuais }
     ] : selectedFichaIds.map(fId => {
-      const f = fichas.find(item => item.id === fId);
-      const p = pacientes.find(item => item.id === f?.paciente_id);
+      const f = fichas.find(item => Number(item.id) === Number(fId));
+      const p = pacientes.find(item => Number(item.id) === Number(f?.paciente_id));
       return { paciente: p, acoes: f ? f.acoes : [] };
     }).filter(item => item.paciente)
   ) : [];

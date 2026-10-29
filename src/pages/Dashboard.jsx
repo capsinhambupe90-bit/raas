@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { Calendar } from 'lucide-react';
+import { Calendar, BarChart3, ArrowRight } from 'lucide-react';
 import { getMesAtual } from '../utils/dates';
 
 export default function Dashboard() {
@@ -40,7 +41,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-4 gap-4 mb-4">
         <div className="card">
           <h3 style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 600 }}>Total de Pacientes</h3>
           <p style={{ fontSize: '2.25rem', fontWeight: '700', marginTop: '0.5rem', color: 'var(--primary-color)' }}>
@@ -68,6 +69,39 @@ export default function Dashboard() {
             {profissionais.length}
           </p>
         </div>
+      </div>
+
+      {/* Banner de Acesso Rápido à Análise de Dados */}
+      <div className="card" style={{ 
+        background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)', 
+        color: '#ffffff',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: '1.75rem',
+        marginTop: '1.5rem'
+      }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <BarChart3 size={28} color="#38bdf8" />
+            <h2 style={{ fontSize: '1.35rem', fontWeight: 700 }}>Nova Área: Análise de Dados e Relatórios</h2>
+          </div>
+          <p style={{ color: '#e0f2fe', maxWidth: '650px', fontSize: '0.95rem' }}>
+            Consulte o histórico completo de atendimentos por mês, profissional e procedimento, com totais agregados e exportação para planilhas.
+          </p>
+        </div>
+        <Link to="/analise" className="btn" style={{ 
+          backgroundColor: '#ffffff', 
+          color: '#0369a1', 
+          fontWeight: 700,
+          padding: '0.8rem 1.5rem',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          whiteSpace: 'nowrap'
+        }}>
+          Acessar Análise <ArrowRight size={18} />
+        </Link>
       </div>
     </div>
   );

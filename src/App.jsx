@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, FileText, ClipboardList, Stethoscope, Copy } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, ClipboardList, Stethoscope, Copy, BarChart3 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import Profissionais from './pages/Profissionais';
 import Pacientes from './pages/Pacientes';
@@ -7,6 +7,7 @@ import Procedimentos from './pages/Procedimentos';
 import FichaRAAS from './pages/FichaRAAS';
 import LancamentoMassa from './pages/LancamentoMassa';
 import Duplicados from './pages/Duplicados';
+import AnaliseDados from './pages/AnaliseDados';
 import { AppProvider } from './context/AppContext';
 
 function Sidebar() {
@@ -22,6 +23,9 @@ function Sidebar() {
       <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         <Link to="/" className={`nav-link ${isActive('/')}`}>
           <LayoutDashboard size={20} /> Dashboard
+        </Link>
+        <Link to="/analise" className={`nav-link ${isActive('/analise')}`}>
+          <BarChart3 size={20} /> Análise de Dados
         </Link>
         <Link to="/pacientes" className={`nav-link ${isActive('/pacientes')}`}>
           <Users size={20} /> Pacientes
@@ -55,6 +59,7 @@ function App() {
           <main className="main-content">
             <Routes>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/analise" element={<AnaliseDados />} />
               <Route path="/pacientes" element={<Pacientes />} />
               <Route path="/duplicados" element={<Duplicados />} />
               <Route path="/profissionais" element={<Profissionais />} />

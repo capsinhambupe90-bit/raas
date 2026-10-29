@@ -11,31 +11,49 @@ export function AppProvider({ children }) {
   const [fichas, setFichas] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Helper para buscar todos os registros de uma tabela paginando de 1000 em 1000
+  // Evita o limite padrão silencioso de 1.000 linhas imposto pelo Supabase PostgREST
+  const fetchAllFromTable = async (table, orderColumn = 'id', ascending = true) => {
+    let allRows = [];
+    let from = 0;
+    const pageSize = 1000;
+    while (true) {
+      let query = supabase.from(table).select('*').range(from, from + pageSize - 1);
+      if (orderColumn) {
+        query = query.order(orderColumn, { ascending });
+      }
+      const { data, error } = await query;
+      if (error) {
+        console.error(`Erro ao buscar dados da tabela ${table}:`, error);
+        throw error;
+      }
+      if (!data || data.length === 0) break;
+      allRows = allRows.concat(data);
+      if (data.length < pageSize) break;
+      from += pageSize;
+    }
+    return allRows;
+  };
+
   // Carrega todos os dados do Supabase
   const carregarDados = async () => {
     try {
       setLoading(true);
 
-      const [pacsRes, profsRes, procsRes, fichasRes, acoesRes] = await Promise.all([
-        supabase.from('pacientes').select('*').order('nome'),
-        supabase.from('profissionais').select('*').order('nome'),
-        supabase.from('procedimentos').select('*').order('codigo'),
-        supabase.from('fichas_mensais').select('*'),
-        supabase.from('acoes_realizadas').select('*')
+      const [pacsData, profsData, procsData, fichasData, acoesData] = await Promise.all([
+        fetchAllFromTable('pacientes', 'nome', true),
+        fetchAllFromTable('profissionais', 'nome', true),
+        fetchAllFromTable('procedimentos', 'codigo', true),
+        fetchAllFromTable('fichas_mensais', 'id', true),
+        fetchAllFromTable('acoes_realizadas', 'id', true)
       ]);
 
-      if (pacsRes.error) console.error('Erro ao buscar pacientes:', pacsRes.error);
-      if (profsRes.error) console.error('Erro ao buscar profissionais:', profsRes.error);
-      if (procsRes.error) console.error('Erro ao buscar procedimentos:', procsRes.error);
-      if (fichasRes.error) console.error('Erro ao buscar fichas:', fichasRes.error);
-      if (acoesRes.error) console.error('Erro ao buscar ações:', acoesRes.error);
-
-      setPacientes(pacsRes.data || []);
-      setProfissionais(profsRes.data || []);
-      setProcedimentos(procsRes.data || []);
+      setPacientes(pacsData || []);
+      setProfissionais(profsData || []);
+      setProcedimentos(procsData || []);
 
       // Agrupa as ações realizadas por ficha_id
-      const acoesPorFicha = (acoesRes.data || []).reduce((acc, acao) => {
+      const acoesPorFicha = (acoesData || []).reduce((acc, acao) => {
         const fId = Number(acao.ficha_id);
         if (!acc[fId]) acc[fId] = [];
         acc[fId].push({
@@ -51,7 +69,7 @@ export function AppProvider({ children }) {
         return acc;
       }, {});
 
-      const listaFichas = (fichasRes.data || []).map(f => ({
+      const listaFichas = (fichasData || []).map(f => ({
         id: f.id,
         paciente_id: Number(f.paciente_id),
         mes_atendimento: f.mes_atendimento,
@@ -315,6 +333,8 @@ export function AppProvider({ children }) {
         erros.push({ pacienteId: idRaw, mensagem: err.message });
       }
     }
+    // Recarrega todos os dados completos para sincronizar o estado global
+    await carregarDados();
     // Retorna lista de erros para que a UI possa informar o usuário
     return erros;
   };
@@ -430,19 +450,15 @@ export function AppProvider({ children }) {
   const corrigirMesesAcoes = async () => {
     try {
       setLoading(true);
-      const [fichasRes, acoesRes] = await Promise.all([
-        supabase.from('fichas_mensais').select('*'),
-        supabase.from('acoes_realizadas').select('*')
+      const [fichasData, acoesData] = await Promise.all([
+        fetchAllFromTable('fichas_mensais', 'id', true),
+        fetchAllFromTable('acoes_realizadas', 'id', true)
       ]);
 
-      if (fichasRes.error || acoesRes.error) {
-        throw new Error((fichasRes.error || acoesRes.error)?.message || 'Erro ao consultar Supabase');
-      }
-
-      const mapaFichas = new Map((fichasRes.data || []).map(f => [Number(f.id), f]));
+      const mapaFichas = new Map((fichasData || []).map(f => [Number(f.id), f]));
       let acoesCorrigidas = 0;
 
-      for (const acao of (acoesRes.data || [])) {
+      for (const acao of (acoesData || [])) {
         const fichaAtual = mapaFichas.get(Number(acao.ficha_id));
         if (!fichaAtual) continue;
 
@@ -476,10 +492,10 @@ export function AppProvider({ children }) {
         }
       }
 
-      // Remove fichas vazias que possam ter sobrado caso todas as ações tenham sido migradas
-      const { data: acoesApos } = await supabase.from('acoes_realizadas').select('ficha_id');
-      const fichasOcupadas = new Set((acoesApos || []).map(a => Number(a.ficha_id)));
-      const fichasVazias = (fichasRes.data || [])
+      // Remove fichas vazias apenas verificando contra a lista completa de ações paginadas
+      const todasAcoesApos = await fetchAllFromTable('acoes_realizadas', 'id', true);
+      const fichasOcupadas = new Set(todasAcoesApos.map(a => Number(a.ficha_id)));
+      const fichasVazias = (fichasData || [])
         .filter(f => !fichasOcupadas.has(Number(f.id)))
         .map(f => f.id);
 
