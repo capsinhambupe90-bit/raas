@@ -9,6 +9,9 @@ export function AppProvider({ children }) {
   const [profissionais, setProfissionais] = useState([]);
   const [procedimentos, setProcedimentos] = useState([]);
   const [fichas, setFichas] = useState([]);
+  const [bpaIRegistros, setBpaIRegistros] = useState([]);
+  const [bpaCRegistros, setBpaCRegistros] = useState([]);
+  const [bpaTablesReady, setBpaTablesReady] = useState(true);
   const [loading, setLoading] = useState(true);
 
   // Helper para buscar todos os registros de uma tabela paginando de 1000 em 1000
@@ -35,18 +38,34 @@ export function AppProvider({ children }) {
     return allRows;
   };
 
+  const fetchOptionalTable = async (table, orderColumn = 'id', ascending = true) => {
+    try {
+      const data = await fetchAllFromTable(table, orderColumn, ascending);
+      return { data, ready: true };
+    } catch (err) {
+      console.warn(`Tabela opcional ${table} ainda não disponível:`, err?.message || err);
+      return { data: [], ready: false };
+    }
+  };
+
   // Carrega todos os dados do Supabase
   const carregarDados = async () => {
     try {
       setLoading(true);
 
-      const [pacsData, profsData, procsData, fichasData, acoesData] = await Promise.all([
+      const [pacsData, profsData, procsData, fichasData, acoesData, bpaIRes, bpaCRes] = await Promise.all([
         fetchAllFromTable('pacientes', 'nome', true),
         fetchAllFromTable('profissionais', 'nome', true),
         fetchAllFromTable('procedimentos', 'codigo', true),
         fetchAllFromTable('fichas_mensais', 'id', true),
-        fetchAllFromTable('acoes_realizadas', 'id', true)
+        fetchAllFromTable('acoes_realizadas', 'id', true),
+        fetchOptionalTable('bpa_i_registros', 'id', true),
+        fetchOptionalTable('bpa_c_registros', 'id', true)
       ]);
+
+      setBpaIRegistros(bpaIRes.data || []);
+      setBpaCRegistros(bpaCRes.data || []);
+      setBpaTablesReady(bpaIRes.ready && bpaCRes.ready);
 
       setPacientes(pacsData || []);
       setProfissionais(profsData || []);
@@ -639,12 +658,172 @@ export function AppProvider({ children }) {
     }
   };
 
+  // --- BPA-I (DADOS INDIVIDUALIZADOS) ---
+  const addBpaIRegistro = async (regData) => {
+    try {
+      const mesCorreto = getMesFromData(regData.data_atendimento) || regData.mes_atendimento || getMesAtual();
+      const payload = {
+        ...regData,
+        mes_atendimento: mesCorreto,
+        profissional_id: Number(regData.profissional_id),
+        paciente_id: Number(regData.paciente_id),
+        quantidade: parseInt(regData.quantidade, 10) || 1
+      };
+      const { data, error } = await supabase.from('bpa_i_registros').insert([payload]).select();
+      if (error) {
+        alert('Erro ao salvar registro BPA-I: ' + error.message);
+        return null;
+      }
+      if (data && data[0]) {
+        setBpaIRegistros(prev => [...prev, data[0]]);
+        return { registro: data[0], mesCorreto };
+      }
+      return null;
+    } catch (err) {
+      console.error('Erro ao adicionar BPA-I:', err);
+      return null;
+    }
+  };
+
+  const updateBpaIRegistro = async (id, regData) => {
+    try {
+      const { id: _id, created_at: _created, ...limpos } = regData;
+      const mesCorreto = getMesFromData(limpos.data_atendimento) || limpos.mes_atendimento || getMesAtual();
+      const payload = {
+        ...limpos,
+        mes_atendimento: mesCorreto,
+        profissional_id: Number(limpos.profissional_id),
+        paciente_id: Number(limpos.paciente_id),
+        quantidade: parseInt(limpos.quantidade, 10) || 1
+      };
+      const { data, error } = await supabase
+        .from('bpa_i_registros')
+        .update(payload)
+        .eq('id', id)
+        .select();
+      if (error) {
+        alert('Erro ao atualizar registro BPA-I: ' + error.message);
+        return null;
+      }
+      if (data && data[0]) {
+        setBpaIRegistros(prev => prev.map(r => (Number(r.id) === Number(id) ? data[0] : r)));
+        return { registro: data[0], mesCorreto };
+      }
+      return null;
+    } catch (err) {
+      console.error('Erro ao atualizar BPA-I:', err);
+      return null;
+    }
+  };
+
+  const deleteBpaIRegistro = async (id) => {
+    try {
+      const { error } = await supabase.from('bpa_i_registros').delete().eq('id', id);
+      if (error) {
+        alert('Erro ao excluir registro BPA-I: ' + error.message);
+        return;
+      }
+      setBpaIRegistros(prev => prev.filter(r => Number(r.id) !== Number(id)));
+    } catch (err) {
+      console.error('Erro ao excluir BPA-I:', err);
+    }
+  };
+
+  const deleteBpaIFichaProfissional = async (profissionalId, mesAtendimento) => {
+    try {
+      const { error } = await supabase
+        .from('bpa_i_registros')
+        .delete()
+        .eq('profissional_id', Number(profissionalId))
+        .eq('mes_atendimento', mesAtendimento);
+      if (error) {
+        alert('Erro ao excluir ficha BPA-I: ' + error.message);
+        return;
+      }
+      setBpaIRegistros(prev =>
+        prev.filter(
+          r => !(Number(r.profissional_id) === Number(profissionalId) && r.mes_atendimento === mesAtendimento)
+        )
+      );
+    } catch (err) {
+      console.error('Erro ao excluir ficha BPA-I:', err);
+    }
+  };
+
+  // --- BPA-C (DADOS CONSOLIDADOS) ---
+  const addBpaCRegistro = async (regData) => {
+    try {
+      const payload = {
+        ...regData,
+        profissional_id: regData.profissional_id ? Number(regData.profissional_id) : null,
+        quantidade: parseInt(regData.quantidade, 10) || 1
+      };
+      const { data, error } = await supabase.from('bpa_c_registros').insert([payload]).select();
+      if (error) {
+        alert('Erro ao salvar registro BPA-C: ' + error.message);
+        return null;
+      }
+      if (data && data[0]) {
+        setBpaCRegistros(prev => [...prev, data[0]]);
+        return data[0];
+      }
+      return null;
+    } catch (err) {
+      console.error('Erro ao adicionar BPA-C:', err);
+      return null;
+    }
+  };
+
+  const updateBpaCRegistro = async (id, regData) => {
+    try {
+      const { id: _id, created_at: _created, ...limpos } = regData;
+      const payload = {
+        ...limpos,
+        profissional_id: limpos.profissional_id ? Number(limpos.profissional_id) : null,
+        quantidade: parseInt(limpos.quantidade, 10) || 1
+      };
+      const { data, error } = await supabase
+        .from('bpa_c_registros')
+        .update(payload)
+        .eq('id', id)
+        .select();
+      if (error) {
+        alert('Erro ao atualizar registro BPA-C: ' + error.message);
+        return null;
+      }
+      if (data && data[0]) {
+        setBpaCRegistros(prev => prev.map(r => (Number(r.id) === Number(id) ? data[0] : r)));
+        return data[0];
+      }
+      return null;
+    } catch (err) {
+      console.error('Erro ao atualizar BPA-C:', err);
+      return null;
+    }
+  };
+
+  const deleteBpaCRegistro = async (id) => {
+    try {
+      const { error } = await supabase.from('bpa_c_registros').delete().eq('id', id);
+      if (error) {
+        alert('Erro ao excluir registro BPA-C: ' + error.message);
+        return;
+      }
+      setBpaCRegistros(prev => prev.filter(r => Number(r.id) !== Number(id)));
+    } catch (err) {
+      console.error('Erro ao excluir BPA-C:', err);
+    }
+  };
+
   return (
     <AppContext.Provider value={{
       pacientes,
       profissionais,
       procedimentos,
       fichas,
+      bpaIRegistros,
+      bpaCRegistros,
+      bpaTablesReady,
       loading,
       carregarDados,
       addPaciente,
@@ -662,7 +841,14 @@ export function AppProvider({ children }) {
       deleteAcao,
       updateAcao,
       corrigirMesesAcoes,
-      unirPacientes
+      unirPacientes,
+      addBpaIRegistro,
+      updateBpaIRegistro,
+      deleteBpaIRegistro,
+      deleteBpaIFichaProfissional,
+      addBpaCRegistro,
+      updateBpaCRegistro,
+      deleteBpaCRegistro
     }}>
       {children}
     </AppContext.Provider>

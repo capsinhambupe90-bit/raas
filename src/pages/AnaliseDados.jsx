@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
+import { matchesSearch } from '../utils/text';
 import { 
   BarChart3, 
   Search, 
@@ -116,7 +117,7 @@ export default function AnaliseDados() {
 
   // Aplica os filtros selecionados
   const registrosFiltrados = useMemo(() => {
-    const buscaLower = buscaTexto.toLowerCase().trim();
+    const buscaTrim = buscaTexto.trim();
 
     return registrosAgregados.filter(item => {
       if (mesFiltro !== 'todos' && item.mes !== mesFiltro) {
@@ -128,10 +129,10 @@ export default function AnaliseDados() {
       if (procFiltro !== 'todos' && item.procedimentoCodigo !== procFiltro) {
         return false;
       }
-      if (buscaLower) {
-        const matchNome = item.profissionalNome.toLowerCase().includes(buscaLower);
-        const matchCodigo = item.procedimentoCodigo.toLowerCase().includes(buscaLower);
-        const matchDesc = item.procedimentoDescricao.toLowerCase().includes(buscaLower);
+      if (buscaTrim) {
+        const matchNome = matchesSearch(item.profissionalNome, buscaTrim);
+        const matchCodigo = matchesSearch(item.procedimentoCodigo, buscaTrim);
+        const matchDesc = matchesSearch(item.procedimentoDescricao, buscaTrim);
         if (!matchNome && !matchCodigo && !matchDesc) {
           return false;
         }
@@ -404,7 +405,7 @@ export default function AnaliseDados() {
 
         <div className="card" style={{ borderLeft: '4px solid #10b981' }}>
           <h3 style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 600 }}>
-            Lançamentos / Fichas
+            Registros / Lançamento
           </h3>
           <p style={{ fontSize: '2.25rem', fontWeight: 700, marginTop: '0.5rem', color: '#10b981' }}>
             {totalGeralLancamentos.toLocaleString('pt-BR')}

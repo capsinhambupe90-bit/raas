@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, FileText, ClipboardList, Stethoscope, Copy, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, ClipboardList, Stethoscope, Copy, BarChart3, FileSpreadsheet, Layers } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import Profissionais from './pages/Profissionais';
 import Pacientes from './pages/Pacientes';
@@ -8,6 +8,8 @@ import FichaRAAS from './pages/FichaRAAS';
 import LancamentoMassa from './pages/LancamentoMassa';
 import Duplicados from './pages/Duplicados';
 import AnaliseDados from './pages/AnaliseDados';
+import BpaI from './pages/BpaI';
+import BpaC from './pages/BpaC';
 import { AppProvider } from './context/AppContext';
 
 function Sidebar() {
@@ -45,6 +47,12 @@ function Sidebar() {
         <Link to="/massa" className={`nav-link ${isActive('/massa')}`}>
           <Users size={20} /> Lançamento em Massa
         </Link>
+        <Link to="/bpa-i" className={`nav-link ${isActive('/bpa-i')}`}>
+          <FileSpreadsheet size={20} /> BPA-I
+        </Link>
+        <Link to="/bpa-c" className={`nav-link ${isActive('/bpa-c')}`}>
+          <Layers size={20} /> BPA-C
+        </Link>
       </nav>
     </aside>
   );
@@ -66,6 +74,8 @@ function App() {
               <Route path="/procedimentos" element={<Procedimentos />} />
               <Route path="/fichas" element={<FichaRAAS />} />
               <Route path="/massa" element={<LancamentoMassa />} />
+              <Route path="/bpa-i" element={<BpaI />} />
+              <Route path="/bpa-c" element={<BpaC />} />
             </Routes>
           </main>
         </div>

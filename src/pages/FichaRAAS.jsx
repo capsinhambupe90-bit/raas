@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Search, Plus, Printer, List, FilePlus, Trash2, Edit, X, RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { matchesSearch } from '../utils/text';
+import { matchesSearch, getSearchScore } from '../utils/text';
 import { getMesAtual, getDataAtualIso, getMesFromData } from '../utils/dates';
 import FichaPrintView from '../components/FichaPrintView';
 
@@ -29,6 +29,7 @@ export default function FichaRAAS() {
   // Estado da edição individual
   const [pacienteSelecionado, setPacienteSelecionado] = useState(null);
   const [buscaPacienteInput, setBuscaPacienteInput] = useState('');
+  const [mostrarSugestoesPaciente, setMostrarSugestoesPaciente] = useState(false);
 
   // Edição de Ação Específica
   const [editingAcao, setEditingAcao] = useState(null);
@@ -44,22 +45,49 @@ export default function FichaRAAS() {
   // Fichas filtradas pelo mês selecionado
   const fichasDoMes = fichas.filter(f => f.mes_atendimento === mesSelecionado);
 
-  // Busca e ordenação da lista de fichas
+  // Busca, filtro por profissional e ordenação da lista de fichas
   const [buscaLista, setBuscaLista] = useState('');
+  const [profissionalFiltroLista, setProfissionalFiltroLista] = useState('todos');
   const [ordenacaoLista, setOrdenacaoLista] = useState('alfabetica-asc');
 
   const compararNome = (a, b) =>
     a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
+
+  const profissionalSelecionadoFiltro = profissionalFiltroLista !== 'todos'
+    ? profissionais.find(p => String(p.id) === String(profissionalFiltroLista))
+    : null;
+
+  const acaoPertenceAoProfissional = (acao) => {
+    if (profissionalFiltroLista === 'todos') return true;
+    if (acao.profissional_id && String(acao.profissional_id) === String(profissionalFiltroLista)) {
+      return true;
+    }
+    if (
+      profissionalSelecionadoFiltro?.cns &&
+      acao.cns &&
+      String(acao.cns).trim() === String(profissionalSelecionadoFiltro.cns).trim()
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   const fichasLista = fichasDoMes
     .map(ficha => ({
       ficha,
       paciente: pacientes.find(p => Number(p.id) === Number(ficha.paciente_id))
     }))
-    .filter(item => item.paciente && (
-      matchesSearch(item.paciente.nome, buscaLista) ||
-      matchesSearch(item.paciente.cartao_sus, buscaLista)
-    ))
+    .filter(item => {
+      if (!item.paciente) return false;
+      const matchBusca =
+        matchesSearch(item.paciente.nome, buscaLista) ||
+        matchesSearch(item.paciente.cartao_sus, buscaLista);
+      if (!matchBusca) return false;
+      if (profissionalFiltroLista !== 'todos') {
+        return (item.ficha.acoes || []).some(acaoPertenceAoProfissional);
+      }
+      return true;
+    })
     .sort((a, b) => {
       switch (ordenacaoLista) {
         case 'alfabetica-desc':
@@ -80,18 +108,44 @@ export default function FichaRAAS() {
     return `${mes}/${ano}`;
   };
 
+  const resultadosBuscaPaciente = buscaPacienteInput.trim()
+    ? pacientes
+        .filter(item =>
+          matchesSearch(item.nome, buscaPacienteInput) ||
+          matchesSearch(item.cartao_sus, buscaPacienteInput)
+        )
+        .sort((a, b) => {
+          const scoreA = Math.max(
+            getSearchScore(a.nome, buscaPacienteInput),
+            getSearchScore(a.cartao_sus, buscaPacienteInput)
+          );
+          const scoreB = Math.max(
+            getSearchScore(b.nome, buscaPacienteInput),
+            getSearchScore(b.cartao_sus, buscaPacienteInput)
+          );
+          if (scoreB !== scoreA) return scoreB - scoreA;
+          return compararNome(a.nome, b.nome);
+        })
+    : [];
+
   // Buscar paciente para edição individual
   const handleBuscaPaciente = (e) => {
     e.preventDefault();
-    const p = pacientes.find(item => 
-      matchesSearch(item.nome, buscaPacienteInput) || 
-      matchesSearch(item.cartao_sus, buscaPacienteInput)
-    );
-    if (p) {
-      setPacienteSelecionado(p);
-    } else {
-      alert("Paciente não encontrado.");
+    if (!buscaPacienteInput.trim()) {
+      setMostrarSugestoesPaciente(false);
+      return;
     }
+    if (resultadosBuscaPaciente.length === 1) {
+      setPacienteSelecionado(resultadosBuscaPaciente[0]);
+      setMostrarSugestoesPaciente(false);
+    } else {
+      setMostrarSugestoesPaciente(true);
+    }
+  };
+
+  const handleSelecionarPacienteBusca = (paciente) => {
+    setPacienteSelecionado(paciente);
+    setMostrarSugestoesPaciente(false);
   };
 
   const handleSelecionarPacienteDaLista = (paciente) => {
@@ -354,7 +408,7 @@ export default function FichaRAAS() {
               <h3 style={{ fontWeight: 600 }}>Fichas Preenchidas em {formatMesExibicao(mesSelecionado)}</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
                 Total de {fichasDoMes.length} paciente(s) com produção cadastrada neste mês.
-                {buscaLista && ` Exibindo ${fichasLista.length} resultado(s).`}
+                {(buscaLista || profissionalFiltroLista !== 'todos') && ` Exibindo ${fichasLista.length} resultado(s).`}
               </p>
             </div>
 
@@ -369,6 +423,26 @@ export default function FichaRAAS() {
                   style={{ border: 'none', outline: 'none', background: 'transparent', width: '100%', fontSize: '0.875rem' }}
                 />
               </div>
+
+              <select
+                className="form-control"
+                value={profissionalFiltroLista}
+                onChange={e => {
+                  setProfissionalFiltroLista(e.target.value);
+                  setSelectedFichaIds([]);
+                }}
+                style={{ width: 'auto', maxWidth: '240px', fontWeight: 600 }}
+                title="Filtrar fichas por profissional"
+              >
+                <option value="todos">Todos os Profissionais</option>
+                {[...profissionais]
+                  .sort((a, b) => compararNome(a.nome, b.nome))
+                  .map(prof => (
+                    <option key={prof.id} value={prof.id}>
+                      {prof.nome}
+                    </option>
+                  ))}
+              </select>
 
               <select
                 className="form-control"
@@ -461,8 +535,8 @@ export default function FichaRAAS() {
                 {fichasLista.length === 0 && (
                   <tr>
                     <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
-                      {buscaLista ? (
-                        <>Nenhum paciente encontrado para a busca "{buscaLista}".</>
+                      {buscaLista || profissionalFiltroLista !== 'todos' ? (
+                        <>Nenhum paciente encontrado para os filtros aplicados.</>
                       ) : (
                         <>
                           Nenhuma ficha cadastrada para o mês de {formatMesExibicao(mesSelecionado)}.
@@ -483,19 +557,141 @@ export default function FichaRAAS() {
         <>
           <div className="card mb-4">
             <h3 style={{ marginBottom: '1rem', fontWeight: 600 }}>1. Selecionar Paciente</h3>
-            <form onSubmit={handleBuscaPaciente} className="flex gap-4">
-              <input 
-                type="text" 
-                className="form-control" 
-                placeholder="Digite o Nome ou Cartão SUS do paciente..." 
-                value={buscaPacienteInput}
-                onChange={e => setBuscaPacienteInput(e.target.value)}
-                style={{ flex: 1 }}
-              />
+            <form onSubmit={handleBuscaPaciente} className="flex gap-2">
+              <div style={{ position: 'relative', flex: 1 }}>
+                <input 
+                  type="text" 
+                  className="form-control" 
+                  placeholder="Digite o Nome ou Cartão SUS do paciente..." 
+                  value={buscaPacienteInput}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setBuscaPacienteInput(val);
+                    setMostrarSugestoesPaciente(Boolean(val.trim()));
+                  }}
+                  onFocus={() => {
+                    if (buscaPacienteInput.trim()) setMostrarSugestoesPaciente(true);
+                  }}
+                  style={{ width: '100%', paddingRight: buscaPacienteInput ? '2.25rem' : undefined }}
+                />
+                {buscaPacienteInput && (
+                  <button
+                    type="button"
+                    aria-label="Limpar busca"
+                    onClick={() => {
+                      setBuscaPacienteInput('');
+                      setMostrarSugestoesPaciente(false);
+                    }}
+                    style={{
+                      position: 'absolute',
+                      right: '0.6rem',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'var(--text-muted)',
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
               <button type="submit" className="btn btn-primary">
                 <Search size={18} /> Buscar
               </button>
             </form>
+
+            {mostrarSugestoesPaciente && buscaPacienteInput.trim() && (
+              <div
+                style={{
+                  marginTop: '0.75rem',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '0.5rem',
+                  backgroundColor: '#ffffff',
+                  overflow: 'hidden'
+                }}
+              >
+                <div
+                  className="flex justify-between items-center"
+                  style={{
+                    padding: '0.5rem 0.85rem',
+                    backgroundColor: '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
+                    fontSize: '0.8rem',
+                    color: 'var(--text-muted)'
+                  }}
+                >
+                  <span>
+                    {resultadosBuscaPaciente.length === 0
+                      ? 'Nenhum paciente encontrado'
+                      : `${resultadosBuscaPaciente.length} paciente(s) encontrado(s) — clique para selecionar`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSugestoesPaciente(false)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--primary-color)',
+                      cursor: 'pointer',
+                      fontSize: '0.8rem',
+                      fontWeight: 500
+                    }}
+                  >
+                    Fechar
+                  </button>
+                </div>
+
+                {resultadosBuscaPaciente.length === 0 ? (
+                  <div style={{ padding: '0.9rem', fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+                    Nenhum paciente encontrado para <strong>"{buscaPacienteInput}"</strong>. Verifique o nome ou Cartão SUS.
+                  </div>
+                ) : (
+                  <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
+                    {resultadosBuscaPaciente.map((p) => {
+                      const isSelected = pacienteSelecionado && Number(pacienteSelecionado.id) === Number(p.id);
+                      const dataNasc = formatDateToBR(p.data_nascimento) || 'Não informada';
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handleSelecionarPacienteBusca(p)}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            padding: '0.65rem 0.85rem',
+                            border: 'none',
+                            borderBottom: '1px solid #f1f5f9',
+                            backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '1rem',
+                            flexWrap: 'wrap'
+                          }}
+                        >
+                          <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.92rem' }}>
+                            {p.nome}
+                          </div>
+                          <div style={{ display: 'flex', gap: '1rem', fontSize: '0.82rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+                            <span>
+                              Nasc: <strong style={{ color: '#334155' }}>{dataNasc}</strong>
+                            </span>
+                            {p.cartao_sus && (
+                              <span>CNS: {p.cartao_sus}</span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {pacienteSelecionado && (
